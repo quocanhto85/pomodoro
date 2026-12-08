@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 import clientPromise from "@/db/mongodb/client";
+import { ensureSubjectsMerged } from "@/lib/subjectMerges";
 import { getUserIdFromRequest } from "@/lib/auth";
 
 const DEFAULT_SUBJECT = "General";
@@ -25,6 +26,7 @@ export default async function handler(
 
         const client = await clientPromise;
         const db = client.db("pomodoro_app");
+        await ensureSubjectsMerged(db);
 
         if (req.method === "POST") {
             const subjectName = typeof req.body.subjectName === "string"
