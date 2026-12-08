@@ -3,6 +3,11 @@ import clientPromise from "@/db/mongodb/client";
 import { ObjectId } from "mongodb";
 import { getUserIdFromRequest, OWNER_USER_ID } from "@/lib/auth";
 
+/** Retired subject → subject its history is folded into (Step 5). */
+const SUBJECT_MERGES: Record<string, string> = {
+    "💼 Work (Savvy - Salesforce)": "💼 Work",
+};
+
 /**
  * One-time migration endpoint to upgrade the pomodoroSessions collection
  * for subject-based tracking.
@@ -12,7 +17,8 @@ import { getUserIdFromRequest, OWNER_USER_ID } from "@/lib/auth";
  * 2. Merges duplicate (userId, date, subject) documents by summing completedCount
  * 3. Drops the old unique index on (userId, date)
  * 4. Creates a new unique index on (userId, date, subject)
- * 
+ * 5. Folds retired subjects (SUBJECT_MERGES) into their replacement
+ *
  * Safe to run multiple times (idempotent).
  * 
  * Usage: POST /api/pomodoro/migrate
@@ -133,6 +139,39 @@ export default async function handler(
             } else {
                 results.push(`Step 4: Error creating index: ${mongoErr.message ?? String(err)}`);
             }
+        }
+
+        // Step 5: Fold retired subjects into their replacement (sums per day).
+        for (const [oldSubject, newSubject] of Object.entries(SUBJECT_MERGES)) {
+            const oldDocs = await collection.find({ subject: oldSubject }).toArray();
+            let moved = 0;
+            for (const doc of oldDocs) {
+                const now = new Date();
+                await collection.updateOne(
+                    { userId: doc.userId, date: doc.date, subject: newSubject },
+                    {
+                        $inc: { completedCount: doc.completedCount ?? 0 },
+                        $set: { updatedAt: now },
+                        $setOnInsert: {
+                            userId: doc.userId,
+                            date: doc.date,
+                            month: doc.month,
+                            year: doc.year,
+                            subject: newSubject,
+                            createdAt: doc.createdAt ?? now,
+                        },
+                    },
+                    { upsert: true }
+                );
+                await collection.deleteOne({ _id: doc._id });
+                moved += doc.completedCount ?? 0;
+            }
+            const hidden = await db.collection("subjectPickerHidden")
+                .deleteMany({ subjectName: oldSubject });
+            results.push(
+                `Step 5: Merged ${oldDocs.length} "${oldSubject}" docs (${moved} pomos) into "${newSubject}", ` +
+                `removed ${hidden.deletedCount} picker-hidden entries`
+            );
         }
 
         // Verify final state
