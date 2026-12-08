@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 import clientPromise from "@/db/mongodb/client";
+import { ensureSubjectsMerged } from "@/lib/subjectMerges";
 import { getUserIdFromRequest } from "@/lib/auth";
 import { resolveReportOwner } from "@/lib/admin";
 
@@ -21,6 +22,7 @@ export default async function handler(
 
         const client = await clientPromise;
         const db = client.db("pomodoro_app");
+        await ensureSubjectsMerged(db);
 
         // An admin may pass another user's ranking handle to read their stats.
         const owner = await resolveReportOwner(db, callerId, req.body.user);
