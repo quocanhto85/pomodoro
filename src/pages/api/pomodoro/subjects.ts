@@ -11,9 +11,7 @@ const SUBJECT_PICKER_HIDDEN_COLLECTION = "subjectPickerHidden";
  * One-off hidden names per user (idempotent upserts).
  * Matches hardcoded MVP user id used elsewhere (`incrementPomo`, GET subjects).
  */
-const PICKER_HIDDEN_SEED_BY_USER: Record<string, readonly string[]> = {
-    anhtpq: ["💼 Work (Savvy - Salesforce)"],
-};
+const PICKER_HIDDEN_SEED_BY_USER: Record<string, readonly string[]> = {};
 
 export default async function handler(
     req: NextApiRequest,
